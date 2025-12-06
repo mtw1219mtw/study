@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Study Mate</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        /* === 黒基調のデザイン === */
+        :root {
+            --primary: #BB86FC;
+            --bg: #121212;
+            --card-bg: #1E1E1E;
+            --text: #E0E0E0;
+            --border: #333333;
+            --nav-bg: #222222;
+        }
+
+        body {
+            font-family: "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 0;
+            padding-bottom: 80px; /* ナビゲーションバーの分空ける */
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* ページ切り替え用 */
+        .page { display: none; }
+        .page.active { display: block; }
+
+        /* カード共通 */
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        h2, h3 {
+            margin-top: 0;
+            font-size: 1rem;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+            font-weight: normal;
+            letter-spacing: 1px;
+            color: #888;
+        }
+
+        /* === TIMER ページ用 === */
+        .timer-box { text-align: center; padding: 40px 0; }
+        #timerDisplay {
+            font-size: 4.5rem;
+            font-family: monospace;
+            color: var(--primary);
+            letter-spacing: -3px;
+            line-height: 1;
+        }
+        
+        select {
+            width: 100%;
+            padding: 14px;
+            font-size: 1.1rem;
+            border-radius: 4px;
+            border: 1px solid var(--border);
+            background: #2C2C2C;
+            color: var(--text);
+            margin-bottom: 20px;
+            outline: none;
+        }
+
+        button {
+            border: none;
+            padding: 20px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            letter-spacing: 1px;
+        }
+        .btn-start { background-color: var(--primary); color: #000; }
+        .btn-stop { background-color: #CF6679; color: #000; display: none; }
+
+        /* 今日の積み上げリスト */
+        .today-list-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid #333;
+            font-size: 0.9rem;
+        }
+        .today-time { font-family: monospace; color: var(--primary); }
+
+        /* === DATA ページ用 === */
+        .filter-section { margin-bottom: 20px; }
+        .chart-container { position: relative; height: 250px; width: 100%; }
+        
+        .heatmap-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 4px;
+        }
+        .heatmap-cell {
+            aspect-ratio: 1;
+            background-color: #333;
+            border-radius: 2px;
+        }
+        .level-1 { background-color: #37284F; }
+        .level-2 { background-color: #583885; }
+        .level-3 { background-color: #7B4ABA; }
+        .level-4 { background-color: #BB86FC; }
+
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.85rem;
+        }
+        .action-btn { 
+            background: none; border: none; padding: 5px; 
+            color: #888; cursor: pointer; font-size: 0.75rem; text-decoration: underline; 
+            width: auto; display: inline;
+        }
+
+        .btn-sub {
+            background-color: #333; 
+            color: #fff; 
+            font-size: 0.8rem; 
+            padding: 12px; 
+            margin-top: 10px;
+            border: 1px solid #444;
+        }
+
+        /* === ナビゲーションバー === */
+        .nav-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 60px;
+            background: var(--nav-bg);
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            z-index: 100;
+        }
+        .nav-item {
+            color: #666;
+            font-size: 0.9rem;
+            text-align: center;
+            flex: 1;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .nav-item.active {
+            color: var(--primary);
+            background: rgba(187, 134, 252, 0.1);
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="page-timer" class="page active">
+    <div class="container">
+        
+        <div class="card">
+            <h3 id="timerStatus">READY</h3>
+            
+            <select id="timerCategory">
+                </select>
+
+            <div class="timer-box">
+                <div id="timerDisplay">00:00:00</div>
+            </div>
+
+            <button id="btnStart" class="btn-start" onclick="startTimer()">START</button>
+            <button id="btnStop" class="btn-stop" onclick="stopTimer()">STOP</button>
+        </div>
+
+        <div class="card">
+            <h3>TODAY'S TOTAL</h3>
+            <div id="todayList">
+                <div style="color:#666; text-align:center;">No records today.</div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<div id="page-data" class="page">
+    <div class="container">
+
+        <div class="card filter-section">
+            <h3>FILTER</h3>
+            <select id="filterCategory" onchange="renderDataPage()">
+                <option value="ALL">ALL CATEGORIES</option>
+                </select>
+        </div>
+
+        <div class="card">
+            <h3>ACTIVITY</h3>
+            <div class="heatmap-grid" id="heatmap"></div>
+        </div>
+
+        <div class="card">
+            <h3>STATS</h3>
+            <div class="chart-container">
+                <canvas id="myPieChart"></canvas>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>HISTORY (EDITABLE)</h3>
+            <div id="historyList"></div>
+            
+            <hr style="border:0; border-top:1px solid #333; margin:20px 0;">
+            <h3>DATA MANAGEMENT</h3>
+            <button class="btn-sub" onclick="downloadData()">EXPORT JSON</button>
+            <input type="file" id="fileInput" style="display:none" onchange="loadData(this)">
+            <button class="btn-sub" onclick="document.getElementById('fileInput').click()">IMPORT JSON</button>
+            <button class="btn-sub" onclick="clearAllData()" style="color:#CF6679; border-color:#CF6679;">RESET ALL DATA</button>
+        </div>
+    </div>
+</div>
+
+<div class="nav-bar">
+    <div class="nav-item active" onclick="switchPage('timer')" id="nav-timer">TIMER</div>
+    <div class="nav-item" onclick="switchPage('data')" id="nav-data">DATA & EDIT</div>
+</div>
+
+<script>
+    // --- 定数・変数 ---
+    const CATEGORIES = [
+        "EX", "英検長文", "distinction", "中文成語", "中文動画",
+        "日本史", "世界史", "クイズ", "日本語", "論語", "水泳"
+    ];
+
+    let startTime;
+    let timerInterval;
+    let isRunning = false;
+    let studyLog = [];
+
+    // --- 初期化 ---
+    window.onload = function() {
+        // カテゴリー選択肢を生成
+        initSelectOptions();
+        
+        loadFromStorage();
+        updateTimerPage(); // 最初のページ更新
+    };
+
+    function initSelectOptions() {
+        const timerSel = document.getElementById('timerCategory');
+        const filterSel = document.getElementById('filterCategory');
+        
+        CATEGORIES.forEach(cat => {
+            // タイマー用
+            let opt1 = document.createElement('option');
+            opt1.value = cat; opt1.text = cat;
+            timerSel.appendChild(opt1);
+
+            // フィルター用
+            let opt2 = document.createElement('option');
+            opt2.value = cat; opt2.text = cat;
+            filterSel.appendChild(opt2);
+        });
+    }
+
+    // --- ページ切り替え ---
+    function switchPage(pageName) {
+        // ページ表示切り替え
+        document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
+        document.getElementById('page-' + pageName).classList.add('active');
+
+        // ナビボタンのハイライト
+        document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+        document.getElementById('nav-' + pageName).classList.add('active');
+
+        // ページに応じた更新処理
+        if(pageName === 'timer') {
+            updateTimerPage();
+        } else {
+            renderDataPage();
+        }
+    }
+
+    // ==========================================
+    //  TIMER PAGE LOGIC
+    // ==========================================
+
+    function startTimer() {
+        startTime = Date.now();
+        isRunning = true;
+        
+        document.getElementById('btnStart').style.display = 'none';
+        document.getElementById('btnStop').style.display = 'block';
+        document.getElementById('timerCategory').disabled = true;
+        document.getElementById('timerStatus').innerText = "RUNNING...";
+
+        // ナビゲーションを無効化（誤操作防止）したければここでするが、今回はそのまま
+        
+        timerInterval = setInterval(() => {
+            const diff = Date.now() - startTime;
+            document.getElementById('timerDisplay').innerText = formatTime(diff);
+        }, 1000);
+    }
+
+    function stopTimer() {
+        clearInterval(timerInterval);
+        isRunning = false;
+        
+        const endTime = Date.now();
+        const duration = endTime - startTime;
+        const category = document.getElementById('timerCategory').value;
+
+        if(duration < 10000) { // 10秒未満
+            if(!confirm("Short record (under 10s). Save?")) {
+                resetTimerUI();
+                return;
+            }
+        }
+
+        studyLog.unshift({
+            id: Date.now(),
+            category: category,
+            start: startTime,
+            end: endTime,
+            duration: duration
+        });
+
+        saveToStorage();
+        resetTimerUI();
+        updateTimerPage(); // 今日の積み上げを更新
+        alert("Saved!");
+    }
+
+    function resetTimerUI() {
+        document.getElementById('timerDisplay').innerText = "00:00:00";
+        document.getElementById('btnStart').style.display = 'block';
+        document.getElementById('btnStop').style.display = 'none';
+        document.getElementById('timerCategory').disabled = false;
+        document.getElementById('timerStatus').innerText = "READY";
+    }
+
+    function updateTimerPage() {
+        // 今日の日付のデータを集計
+        const todayStr = new Date().toLocaleDateString();
+        const todayData = studyLog.filter(item => new Date(item.start).toLocaleDateString() === todayStr);
+
+        // カテゴリーごとに合計
+        const totals = {};
+        todayData.forEach(item => {
+            totals[item.category] = (totals[item.category] || 0) + item.duration;
+        });
+
+        const list = document.getElementById('todayList');
+        list.innerHTML = "";
+
+        // 表示（0より大きいものだけ）
+        let hasData = false;
+        CATEGORIES.forEach(cat => {
+            if(totals[cat] > 0) {
+                hasData = true;
+                const min = Math.floor(totals[cat] / 60000);
+                const div = document.createElement('div');
+                div.className = 'today-list-item';
+                div.innerHTML = `<span>${cat}</span> <span class="today-time">${min} min</span>`;
+                list.appendChild(div);
+            }
+        });
+
+        if(!hasData) {
+            list.innerHTML = '<div style="color:#444; text-align:center; padding:10px;">No records today.</div>';
+        }
+    }
+
+    // ==========================================
+    //  DATA PAGE LOGIC
+    // ==========================================
+
+    let myChart = null;
+
+    function renderDataPage() {
+        const filterVal = document.getElementById('filterCategory').value;
+        
+        // フィルタリング
+        let filteredLog = studyLog;
+        if(filterVal !== "ALL") {
+            filteredLog = studyLog.filter(item => item.category === filterVal);
+        }
+
+        renderHeatmap(filteredLog);
+        renderChart(filteredLog);
+        renderHistoryList(filteredLog);
+    }
+
+    function renderHistoryList(data) {
+        const list = document.getElementById('historyList');
+        list.innerHTML = "";
+        
+        // 最新20件
+        data.slice(0, 20).forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'history-item';
+            
+            const min = Math.floor(item.duration / 60000);
+            const dateStr = new Date(item.start).toLocaleDateString();
+            const timeStr = new Date(item.start).toLocaleTimeString().slice(0,5);
+
+            div.innerHTML = `
+                <div>
+                    <div style="color:var(--primary); font-weight:bold;">${item.category}</div>
+                    <div style="color:#666; font-size:0.75rem;">${dateStr} ${timeStr}</div>
+                </div>
+                <div style="text-align:right;">
+                    <div style="font-family:monospace; font-size:1rem;">${min} min</div>
+                    <div>
+                        <button class="action-btn" onclick="editTime(${item.id})">EDIT</button>
+                        <button class="action-btn" onclick="deleteItem(${item.id})">DEL</button>
+                    </div>
+                </div>
+            `;
+            list.appendChild(div);
+        });
+
+        if(data.length === 0) list.innerHTML = "<div style='text-align:center; color:#555;'>No Data.</div>";
+    }
+
+    function renderHeatmap(data) {
+        const heatmap = document.getElementById('heatmap');
+        heatmap.innerHTML = "";
+        
+        const today = new Date();
+        const days = [];
+        for(let i=27; i>=0; i--) {
+            const d = new Date();
+            d.setDate(today.getDate() - i);
+            days.push(d.toLocaleDateString());
+        }
+
+        const dailyMap = {};
+        data.forEach(item => {
+            const d = new Date(item.start).toLocaleDateString();
+            dailyMap[d] = (dailyMap[d] || 0) + item.duration;
+        });
+
+        days.forEach(dateStr => {
+            const ms = dailyMap[dateStr] || 0;
+            const min = Math.floor(ms / 60000);
+            
+            const cell = document.createElement('div');
+            cell.className = 'heatmap-cell';
+            
+            if(min > 120) cell.classList.add('level-4');
+            else if(min > 60) cell.classList.add('level-3');
+            else if(min > 30) cell.classList.add('level-2');
+            else if(min > 0) cell.classList.add('level-1');
+            
+            heatmap.appendChild(cell);
+        });
+    }
+
+    function renderChart(data) {
+        const ctx = document.getElementById('myPieChart').getContext('2d');
+        
+        // 集計
+        const catMap = {};
+        data.forEach(item => {
+            catMap[item.category] = (catMap[item.category] || 0) + item.duration;
+        });
+
+        const labels = Object.keys(catMap);
+        const values = Object.values(catMap).map(ms => (ms / 3600000).toFixed(1)); // 時間単位
+
+        if(myChart) myChart.destroy();
+        
+        Chart.defaults.color = '#AAA';
+        Chart.defaults.borderColor = '#333';
+
+        myChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: values,
+                    backgroundColor: [
+                        '#BB86FC', '#03DAC6', '#CF6679', '#FFB74D', '#4DB6AC', 
+                        '#9575CD', '#F06292', '#4DD0E1', '#81C784', '#DCE775'
+                    ],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'right' }
+                }
+            }
+        });
+    }
+
+    // --- 編集・削除 ---
+    function editTime(id) {
+        const target = studyLog.find(i => i.id === id);
+        if(!target) return;
+
+        const curMin = Math.floor(target.duration / 60000);
+        const newMinStr = prompt("New duration (minutes):", curMin);
+        if(newMinStr === null) return;
+
+        const newMin = parseInt(newMinStr, 10);
+        if(isNaN(newMin) || newMin < 0) {
+            alert("Invalid number"); return;
+        }
+
+        target.duration = newMin * 60000;
+        saveToStorage();
+        renderDataPage(); // 現在のページを再描画
+    }
+
+    function deleteItem(id) {
+        if(confirm("Delete record?")) {
+            studyLog = studyLog.filter(i => i.id !== id);
+            saveToStorage();
+            renderDataPage();
+        }
+    }
+
+    function clearAllData() {
+        if(confirm("⚠ WARNING ⚠\nALL DATA WILL BE DELETED.\nAre you sure?")) {
+            studyLog = [];
+            saveToStorage();
+            location.reload();
+        }
+    }
+
+    // --- 共通ユーティリティ ---
+    function formatTime(ms) {
+        const h = Math.floor(ms / 3600000);
+        const m = Math.floor((ms % 3600000) / 60000);
+        const s = Math.floor((ms % 60000) / 1000);
+        return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    }
+
+    function saveToStorage() {
+        localStorage.setItem('studyAppV3', JSON.stringify(studyLog));
+    }
+
+    function loadFromStorage() {
+        const data = localStorage.getItem('studyAppV3');
+        if(data) studyLog = JSON.parse(data);
+    }
+
+    function downloadData() {
+        const blob = new Blob([JSON.stringify(studyLog, null, 2)], {type: "application/json"});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `study_data_${new Date().toISOString().slice(0,10)}.json`;
+        a.click();
+    }
+
+    function loadData(input) {
+        const file = input.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const json = JSON.parse(e.target.result);
+                if(confirm("Overwrite current data with imported file?")) {
+                    studyLog = json;
+                    saveToStorage();
+                    location.reload();
+                }
+            } catch(e) { alert("Error reading file"); }
+        };
+        reader.readAsText(file);
+    }
+</script>
+
+</body>
+</html>
